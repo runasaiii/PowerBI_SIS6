@@ -1,0 +1,228 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "description": "Calendar Heatmap of daily Sales Amount (Adventure Works). One cell = one day, columns = weeks, rows = Monday..Sunday.",
+  "data": {"name": "dataset"},
+  "width": "container",
+  "height": "container",
+  "autosize": {"type": "fit", "contains": "padding"},
+  "padding": {"left": 4, "right": 8, "top": 6, "bottom": 4},
+  "config": {
+    "view": {"stroke": null},
+    "font": "Segoe UI",
+    "text": {"font": "Segoe UI", "color": "#6B7280"}
+  },
+  "params": [
+    {"name": "padLeft", "value": 34},
+    {"name": "padTop", "value": 18},
+    {"name": "legendSpace", "value": 46},
+    {
+      "name": "cellSize",
+      "expr": "max(6, min((width - padLeft - 4) / 54, (height - padTop - legendSpace) / 7))"
+    }
+  ],
+  "transform": [
+    {"calculate": "toDate(datum['FullDateAlternateKey'])", "as": "srcDate"},
+    {"filter": "isValid(datum.srcDate) && isFinite(time(datum.srcDate))"},
+    {"calculate": "year(datum.srcDate)", "as": "yr"},
+    {
+      "calculate": "round((utc(datum.yr, month(datum.srcDate), date(datum.srcDate)) - utc(datum.yr, 0, 1)) / 864e5) + 1",
+      "as": "doy"
+    },
+    {"joinaggregate": [{"op": "max", "field": "yr", "as": "maxYr"}]},
+    {"filter": "datum.yr === datum.maxYr"},
+    {
+      "impute": "Sales Amount",
+      "key": "doy",
+      "keyvals": {"start": 1, "stop": 367},
+      "groupby": ["yr"],
+      "value": null
+    },
+    {
+      "calculate": "(datum.yr % 4 === 0 && datum.yr % 100 !== 0) || datum.yr % 400 === 0 ? 366 : 365",
+      "as": "daysInYear"
+    },
+    {"filter": "datum.doy <= datum.daysInYear"},
+    {"calculate": "datetime(datum.yr, 0, datum.doy)", "as": "dt"},
+    {"calculate": "(day(datum.dt) + 6) % 7", "as": "wd"},
+    {"calculate": "(day(datetime(datum.yr, 0, 1)) + 6) % 7", "as": "jan1wd"},
+    {"calculate": "floor((datum.doy - 1 + datum.jan1wd) / 7)", "as": "week"},
+    {"calculate": "isValid(datum['Sales Amount'])", "as": "hasData"},
+    {"calculate": "datum.hasData ? toNumber(datum['Sales Amount']) : null", "as": "sales"},
+    {"calculate": "timeFormat(datum.dt, '%a, %d %b %Y')", "as": "dateLabel"},
+    {"calculate": "datum.hasData ? format(datum.sales, '$,.2f') : 'No data'", "as": "salesLabel"},
+    {"calculate": "datum.week", "as": "gx"},
+    {"calculate": "datum.wd", "as": "gy"},
+    {"calculate": "datum.week + 0.84", "as": "gx2"},
+    {"calculate": "datum.wd + 0.84", "as": "gy2"}
+  ],
+  "encoding": {
+    "x": {
+      "field": "gx",
+      "type": "quantitative",
+      "axis": null,
+      "scale": {
+        "domain": [0, 54],
+        "range": [{"expr": "padLeft"}, {"expr": "padLeft + cellSize * 54"}],
+        "nice": false,
+        "zero": false
+      }
+    },
+    "y": {
+      "field": "gy",
+      "type": "quantitative",
+      "axis": null,
+      "scale": {
+        "domain": [0, 7],
+        "range": [{"expr": "padTop"}, {"expr": "padTop + cellSize * 7"}],
+        "nice": false,
+        "zero": false
+      }
+    }
+  },
+  "layer": [
+    {
+      "description": "Days without data (no row from Power BI): white cell with grey outline",
+      "transform": [{"filter": "!datum.hasData"}],
+      "mark": {"type": "rect", "fill": "#FFFFFF", "stroke": "#CBD2D9", "strokeWidth": 1},
+      "encoding": {
+        "x2": {"field": "gx2"},
+        "y2": {"field": "gy2"},
+        "tooltip": [
+          {"field": "dateLabel", "type": "nominal", "title": "Date"},
+          {"field": "salesLabel", "type": "nominal", "title": "Sales Amount"}
+        ]
+      }
+    },
+    {
+      "description": "Days with data (including zero sales): coloured by Sales Amount",
+      "transform": [{"filter": "datum.hasData"}],
+      "params": [
+        {
+          "name": "hover",
+          "select": {"type": "point", "on": "mouseover", "clear": "mouseout", "fields": ["doy"]}
+        }
+      ],
+      "mark": {"type": "rect", "strokeWidth": 1.5},
+      "encoding": {
+        "x2": {"field": "gx2"},
+        "y2": {"field": "gy2"},
+        "color": {
+          "field": "sales",
+          "type": "quantitative",
+          "scale": {
+            "type": "linear",
+            "scheme": {"name": "blues", "extent": [0.12, 1]},
+            "zero": true,
+            "nice": false
+          },
+          "legend": {
+            "title": "Daily sales",
+            "titleOrient": "left",
+            "titleFontSize": 10,
+            "titleFontWeight": "normal",
+            "titleColor": "#6B7280",
+            "titlePadding": 8,
+            "orient": "none",
+            "direction": "horizontal",
+            "legendX": {"expr": "padLeft + 72"},
+            "legendY": {"expr": "padTop + cellSize * 7 + 12"},
+            "gradientLength": 160,
+            "gradientThickness": 10,
+            "gradientStrokeWidth": 0,
+            "labelFontSize": 9,
+            "labelColor": "#6B7280",
+            "labelOverlap": true,
+            "format": "$.2~s"
+          }
+        },
+        "stroke": {
+          "condition": {"param": "hover", "empty": false, "value": "#1F2937"},
+          "value": null
+        },
+        "tooltip": [
+          {"field": "dateLabel", "type": "nominal", "title": "Date"},
+          {"field": "salesLabel", "type": "nominal", "title": "Sales Amount"}
+        ]
+      }
+    },
+    {
+      "description": "Month labels above the week column that contains the 1st of each month",
+      "transform": [
+        {"filter": "date(datum.dt) === 1"},
+        {"calculate": "timeFormat(datum.dt, '%b')", "as": "monthLabel"},
+        {"calculate": "0", "as": "gy"}
+      ],
+      "mark": {"type": "text", "align": "left", "baseline": "bottom", "dy": -4, "fontSize": 10},
+      "encoding": {"text": {"field": "monthLabel", "type": "nominal"}}
+    },
+    {
+      "description": "Selected year label (top-left corner)",
+      "transform": [
+        {"filter": "datum.doy === 1"},
+        {"calculate": "toString(datum.yr)", "as": "yearLabel"},
+        {"calculate": "0", "as": "gx"},
+        {"calculate": "0", "as": "gy"}
+      ],
+      "mark": {
+        "type": "text",
+        "align": "right",
+        "baseline": "bottom",
+        "dx": -6,
+        "dy": -4,
+        "fontSize": 10,
+        "fontWeight": 600,
+        "color": "#374151"
+      },
+      "encoding": {"text": {"field": "yearLabel", "type": "nominal"}}
+    },
+    {
+      "description": "Weekday labels Mon..Sun (only every other label when cells are small)",
+      "data": {
+        "values": [
+          {"wd": 0, "label": "Mon"},
+          {"wd": 1, "label": "Tue"},
+          {"wd": 2, "label": "Wed"},
+          {"wd": 3, "label": "Thu"},
+          {"wd": 4, "label": "Fri"},
+          {"wd": 5, "label": "Sat"},
+          {"wd": 6, "label": "Sun"}
+        ]
+      },
+      "transform": [
+        {"calculate": "0", "as": "gx"},
+        {"calculate": "datum.wd + 0.42", "as": "gy"},
+        {"calculate": "cellSize >= 10 || datum.wd % 2 === 0 ? datum.label : ''", "as": "shownLabel"}
+      ],
+      "mark": {
+        "type": "text",
+        "align": "right",
+        "baseline": "middle",
+        "dx": -6,
+        "fontSize": {"expr": "min(10, max(7, cellSize * 0.75))"}
+      },
+      "encoding": {"text": {"field": "shownLabel", "type": "nominal"}}
+    },
+    {
+      "description": "Legend key for days without data",
+      "data": {"values": [{"label": "No data"}]},
+      "transform": [
+        {"calculate": "0", "as": "gx"},
+        {"calculate": "10 / cellSize", "as": "gx2"},
+        {"calculate": "7 + 12 / cellSize", "as": "gy"},
+        {"calculate": "7 + 22 / cellSize", "as": "gy2"}
+      ],
+      "mark": {"type": "rect", "fill": "#FFFFFF", "stroke": "#CBD2D9", "strokeWidth": 1},
+      "encoding": {"x2": {"field": "gx2"}, "y2": {"field": "gy2"}}
+    },
+    {
+      "description": "Legend key label",
+      "data": {"values": [{"label": "No data"}]},
+      "transform": [
+        {"calculate": "15 / cellSize", "as": "gx"},
+        {"calculate": "7 + 17 / cellSize", "as": "gy"}
+      ],
+      "mark": {"type": "text", "align": "left", "baseline": "middle", "fontSize": 10},
+      "encoding": {"text": {"field": "label", "type": "nominal"}}
+    }
+  ]
+}
